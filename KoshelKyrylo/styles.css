@@ -1,0 +1,206 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    user-select: none;
+  }
+  
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 15px;
+  }
+  
+  .container {
+    width: 100%;
+    max-width: 400px;
+  }
+  
+  /* Головна картка гри */
+  .game-wrapper {
+    background: #ffffff;
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+  }
+  
+  .game-title {
+    text-align: center;
+    margin-bottom: 15px;
+    font-size: 1.8rem;
+    color: #333333;
+    font-weight: 800;
+  }
+  
+  /* Хедер гри */
+  .game-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+    background: #f5f7fa;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid #e4e7eb;
+  }
+  
+  .header-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  
+  .label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #7b8a99;
+    margin-bottom: 2px;
+  }
+  
+  .value {
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 22px;
+    font-weight: bold;
+    color: #1a202c;
+    background: #edf2f7;
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+  
+  /* Кнопка "Нова гра" */
+  .start-button {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 20px;
+    background: #667eea;
+    color: white;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 14px;
+    transition: background 0.2s ease, transform 0.1s ease;
+    box-shadow: 0 4px 6px rgba(102, 126, 234, 0.25);
+  }
+  
+  .start-button:hover {
+    background: #5565d8;
+  }
+  
+  .start-button:active {
+    transform: scale(0.95);
+  }
+  
+  /* Ігрове поле */
+  .game-board {
+    display: grid;
+    gap: 3px;
+    background: #e4e7eb;
+    padding: 6px;
+    border-radius: 12px;
+    margin-bottom: 15px;
+    outline: none;
+  }
+  
+  /* Базовий стан клітинки (Закрита) */
+  .cell {
+    aspect-ratio: 1; /* Клітинка завжди квадратна */
+    background: linear-gradient(135deg, #ffffff, #dcdde1);
+    border: 1px solid #b5b8be;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  
+  .cell:hover, .cell:focus {
+    background: linear-gradient(135deg, #ffffff, #c8cbcf);
+  }
+  
+  /* Відкрита клітинка */
+  .cell.open {
+    background: #f5f7fa;
+    border: 1px solid #d1d5db;
+    cursor: default;
+  }
+  
+  /* Кольори для цифр */
+  .n1 { color: #2563eb; }
+  .n2 { color: #16a34a; }
+  .n3 { color: #dc2626; }
+  .n4 { color: #1e3a8a; }
+  .n5 { color: #7c2d12; }
+  .n6 { color: #0d9488; }
+  .n7 { color: #111827; }
+  .n8 { color: #4b5563; }
+  
+  /* Клітинка з прапорцем */
+  .cell.flag {
+    font-size: 14px;
+  }
+  
+  /* Прапорець на міні (правильний вибір в кінці гри) */
+  .cell.flag.correct {
+    background: #d1fae5;
+    border-color: #10b981;
+  }
+  
+  /* Прапорець без міни (помилка гравця в кінці гри) */
+  .cell.flag.wrong {
+    background: #fee2e2;
+    border-color: #ef4444;
+    position: relative;
+  }
+  .cell.flag.wrong::after {
+    content: "❌";
+    position: absolute;
+    font-size: 9px;
+    top: -1px;
+    right: -1px;
+  }
+  
+  /* Звичайна міна (відкрилася при програші) */
+  .cell.mine {
+    background: #f3f4f6;
+    border-color: #9ca3af;
+    font-size: 14px;
+  }
+  
+  /* Міна, на яку натиснув користувач (вибух!) */
+  .cell.mine.exploded {
+    background: #fee2e2;
+    border-color: #ef4444;
+    animation: pulse-explosion 0.6s infinite alternate;
+  }
+  
+  /* Повідомлення гри (текст під полем) */
+  .game-message {
+    text-align: center;
+    font-weight: bold;
+    font-size: 16px;
+    margin-bottom: 15px;
+    min-height: 24px;
+  }
+  
+  /* Анімація для підірваної міни */
+  @keyframes pulse-explosion {
+    from { background-color: #fee2e2; box-shadow: inset 0 0 4px #ef4444; }
+    to { background-color: #fca5a5; box-shadow: inset 0 0 10px #ef4444; }
+  }
+  
+  /* Інформаційний текст внизу */
+  .game-info {
+    font-size: 12px;
+    color: #718096;
+    text-align: center;
+    line-height: 1.6;
+    border-top: 1px solid #edf2f7;
+    padding-top: 12px;
+  }
