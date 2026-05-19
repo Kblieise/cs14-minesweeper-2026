@@ -40,13 +40,21 @@ const gameState = {
   status: GAME_STATUS.PROCESS,
   gameTime: 0,
   timerId: null,
+  /** @type {Array<Array<{type: string, state: string, neighborMines: number}>>} */
+  field: [],
 };
 
-/** @type {Array<Array<{type: string, state: string, neighborMines: number}>>} */
-let field = [];
+
+// ── 2. Cached DOM References ─────────────────────────────────
+
+const elBoard     = document.getElementById('game-board');
+const elFlagCount = document.getElementById('flag-count');
+const elTimer     = document.getElementById('timer');
+const elFace      = document.getElementById('face');
+const elStatus    = document.getElementById('game-status');
 
 
-// ── 2. Field Generation ──────────────────────────────────────
+// ── 3. Field Generation ──────────────────────────────────────
 
 /**
  * Creates an empty grid of cells.
@@ -92,7 +100,7 @@ function generateField(rows, cols, minesCount) {
 }
 
 
-// ── 3. Business Logic ────────────────────────────────────────
+// ── 4. Business Logic ────────────────────────────────────────
 
 /**
  * Returns all valid neighbour coordinates for a given cell.
@@ -150,7 +158,7 @@ function countNeighbourMines(grid, rows, cols) {
  * @param {number} col
  */
 function openCellRecursive(row, col) {
-  const cell = field[row][col];
+  const cell = gameState.field[row][col];
 
   if (cell.state === CELL_STATE.OPENED || cell.state === CELL_STATE.FLAGGED) return;
 
@@ -172,7 +180,7 @@ function openCellRecursive(row, col) {
 function openCell(row, col) {
   if (gameState.status !== GAME_STATUS.PROCESS) return;
 
-  const cell = field[row][col];
+  const cell = gameState.field[row][col];
 
   if (cell.state === CELL_STATE.OPENED || cell.state === CELL_STATE.FLAGGED) return;
 
@@ -200,7 +208,7 @@ function openCell(row, col) {
 function revealAllMines(triggeredRow, triggeredCol) {
   for (let row = 0; row < gameState.rows; row++) {
     for (let col = 0; col < gameState.cols; col++) {
-      const cell = field[row][col];
+      const cell = gameState.field[row][col];
 
       if (cell.type === CELL_TYPE.MINE && cell.state !== CELL_STATE.FLAGGED) {
         cell.state = row === triggeredRow && col === triggeredCol
@@ -217,7 +225,7 @@ function revealAllMines(triggeredRow, triggeredCol) {
  * Sets status to 'win' if so.
  */
 function checkWin() {
-  const allClear = field.every(row =>
+  const allClear = gameState.field.every(row =>
     row.every(cell =>
       cell.type === CELL_TYPE.MINE || cell.state === CELL_STATE.OPENED
     )
@@ -230,7 +238,7 @@ function checkWin() {
 }
 
 
-// ── 4. Flags & Timer ─────────────────────────────────────────
+// ── 5. Flags & Timer ─────────────────────────────────────────
 
 /**
  * Toggles a flag on a closed cell.
@@ -240,7 +248,7 @@ function checkWin() {
 function toggleFlag(row, col) {
   if (gameState.status !== GAME_STATUS.PROCESS) return;
 
-  const cell = field[row][col];
+  const cell = gameState.field[row][col];
 
   if (cell.state === CELL_STATE.OPENED) return;
 
@@ -271,17 +279,16 @@ function stopTimer() {
 }
 
 
-// ── 5. Game Flow ─────────────────────────────────────────────
+// ── 6. Game Flow ─────────────────────────────────────────────
 
 /** Resets and starts a new game. */
 function startGame() {
   stopTimer();
 
-  gameState.status = GAME_STATUS.PROCESS;
+  gameState.status   = GAME_STATUS.PROCESS;
   gameState.gameTime = 0;
-  gameState.timerId = null;
-
-  field = generateField(gameState.rows, gameState.cols, gameState.minesCount);
+  gameState.timerId  = null;
+  gameState.field    = generateField(gameState.rows, gameState.cols, gameState.minesCount);
 
   startTimer();
   renderBoard();
@@ -289,14 +296,14 @@ function startGame() {
 }
 
 
-// ── 6. Helpers ───────────────────────────────────────────────
+// ── 7. Helpers ───────────────────────────────────────────────
 
 /**
  * Counts flags placed on the board.
  * @returns {number}
  */
 function countFlags() {
-  return field.reduce((sum, row) =>
+  return gameState.field.reduce((sum, row) =>
     sum + row.filter(cell => cell.state === CELL_STATE.FLAGGED).length, 0
   );
 }
@@ -313,14 +320,14 @@ function padNumber(count, width = HUD_PAD_WIDTH) {
 }
 
 
-// ── 7. Rendering ─────────────────────────────────────────────
+// ── 8. Rendering ─────────────────────────────────────────────
 
-/** Updates the HUD: flag counter, timer, and face emoji. */
+/** Updates the HUD: flag counter, timer, face emoji, and screen-reader status. */
 function updateHUD() {
   const remaining = gameState.minesCount - countFlags();
 
-  document.getElementById('flag-count').textContent = padNumber(remaining);
-  document.getElementById('timer').textContent      = padNumber(gameState.gameTime);
+  elFlagCount.textContent = padNumber(remaining);
+  elTimer.textContent     = padNumber(gameState.gameTime);
 
   const faceMap = {
     [GAME_STATUS.PROCESS]: '🙂',
@@ -328,7 +335,14 @@ function updateHUD() {
     [GAME_STATUS.LOSE]:    '😵',
   };
 
-  document.getElementById('face').textContent = faceMap[gameState.status];
+  elFace.textContent = faceMap[gameState.status];
+
+  const statusMap = {
+    [GAME_STATUS.WIN]:  'Перемога! Всі міни знайдено.',
+    [GAME_STATUS.LOSE]: 'Програш! Ви підірвались на міні.',
+  };
+
+  elStatus.textContent = statusMap[gameState.status] ?? '';
 }
 
 
@@ -403,17 +417,17 @@ function getCellAriaLabel(cell) {
 
 /** Re-renders the entire game board into #game-board. */
 function renderBoard() {
-  const board = document.getElementById('game-board');
-  board.innerHTML = '';
+  elBoard.innerHTML = '';
 
-  field.forEach((rowData, row) => {
+  gameState.field.forEach((rowData, row) => {
     const rowEl = document.createElement('div');
     rowEl.className = 'row';
 
     rowData.forEach((cell, col) => {
       const button = document.createElement('button');
-      button.className    = getCellClasses(cell);
-      button.textContent  = getCellContent(cell);
+      button.type        = 'button';
+      button.className   = getCellClasses(cell);
+      button.textContent = getCellContent(cell);
       button.setAttribute('aria-label', getCellAriaLabel(cell));
 
       button.addEventListener('click', () => {
@@ -429,16 +443,16 @@ function renderBoard() {
       rowEl.appendChild(button);
     });
 
-    board.appendChild(rowEl);
+    elBoard.appendChild(rowEl);
   });
 }
 
 
-// ── 8. Event Listeners ───────────────────────────────────────
+// ── 9. Event Listeners ───────────────────────────────────────
 
 document.getElementById('start-btn').addEventListener('click', startGame);
 
 
-// ── 9. Bootstrap ─────────────────────────────────────────────
+// ── 10. Bootstrap ────────────────────────────────────────────
 
 startGame();
