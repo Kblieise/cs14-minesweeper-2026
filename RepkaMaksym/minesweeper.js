@@ -8,33 +8,6 @@
 // ============================================================================
 
 /**
- * Константи для статусів гри
- */
-const GAME_STATUS = {
-  IDLE: 'idle',
-  PLAYING: 'playing',
-  WON: 'won',
-  LOST: 'lost',
-};
-
-/**
- * Константи для типів клітинок
- */
-const CELL_TYPE = {
-  EMPTY: 'empty',
-  MINE: 'mine',
-};
-
-/**
- * Константи для станів клітинок
- */
-const CELL_STATE = {
-  CLOSED: 'closed',
-  OPENED: 'opened',
-  FLAGGED: 'flagged',
-};
-
-/**
  * Об'єкт стану гри
  * Зберігає глобальні параметри гри та її поточний стан
  */
@@ -42,12 +15,14 @@ const gameState = {
   rows: 8,
   cols: 8,
   minesCount: 10,
-  status: GAME_STATUS.IDLE,
+  status: 'process', // 'process' | 'win' | 'lose'
   gameTime: 0,
   timerId: null,
-  flagCount: 0,
-  field: [], // Ігрове поле
+  flagCount: 0, // Кількість встановлених прапорців
+  hitMine: null, // {row, col} якщо вибух відбувся
+  field: [], // Двовимірний масив ігрового поля
 };
+
 
 // ============================================================================
 // 2. ГЕНЕРАЦІЯ ПОЛЯ ТА МІН
@@ -65,8 +40,8 @@ function initializeField(rows, cols) {
     field[row] = [];
     for (let col = 0; col < cols; col++) {
       field[row][col] = {
-        type: CELL_TYPE.EMPTY,
-        state: CELL_STATE.CLOSED,
+        type: 'empty',
+        state: 'closed',
         neighborMines: 0,
       };
     }
@@ -83,18 +58,16 @@ function initializeField(rows, cols) {
  */
 function generateField(rows, cols, minesCount) {
   const field = initializeField(rows, cols);
-  const maxMines = rows * cols;
-  const safeMinesCount = Math.max(0, Math.min(minesCount, maxMines));
   let placedMines = 0;
 
   // Розміщуємо міни випадковим чином
-  while (placedMines < safeMinesCount) {
+  while (placedMines < minesCount) {
     const randomRow = Math.floor(Math.random() * rows);
     const randomCol = Math.floor(Math.random() * cols);
 
     // Перевіряємо, чи не міна вже в цьому місці
-    if (field[randomRow][randomCol].type !== CELL_TYPE.MINE) {
-      field[randomRow][randomCol].type = CELL_TYPE.MINE;
+    if (field[randomRow][randomCol].type !== 'mine') {
+      field[randomRow][randomCol].type = 'mine';
       placedMines++;
     }
   }
@@ -110,29 +83,29 @@ function generateField(rows, cols, minesCount) {
  * @returns {number} Кількість мін у сусідніх клітинках
  */
 function countNeighbourMines(row, col, field) {
-  let mineCount = 0;
+  let count = 0;
   const rows = field.length;
   const cols = field[0].length;
 
   // Перевіряємо всі 8 сусідів
-  for (let directionalRow = -1; directionalRow <= 1; directionalRow++) {
-    for (let directionalCol = -1; directionalCol <= 1; directionalCol++) {
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
       // Пропускаємо саму клітинку
-      if (directionalRow === 0 && directionalCol === 0) continue;
+      if (dx === 0 && dy === 0) continue;
 
-      const neighbourRow = row + directionalRow;
-      const neighbourCol = col + directionalCol;
+      const newRow = row + dx;
+      const newCol = col + dy;
 
       // Перевіряємо, чи координати в межах поля
-      if (neighbourRow >= 0 && neighbourRow < rows && neighbourCol >= 0 && neighbourCol < cols) {
-        if (field[neighbourRow][neighbourCol].type === CELL_TYPE.MINE) {
-          mineCount++;
+      if (newRow >= 0 && newRow < rows && newCol >= 0 && newCol < cols) {
+        if (field[newRow][newCol].type === 'mine') {
+          count++;
         }
       }
     }
   }
 
-  return mineCount;
+  return count;
 }
 
 /**
@@ -142,7 +115,7 @@ function countNeighbourMines(row, col, field) {
 function calculateAllNeighbourMines(field) {
   for (let row = 0; row < field.length; row++) {
     for (let col = 0; col < field[row].length; col++) {
-      if (field[row][col].type === CELL_TYPE.EMPTY) {
+      if (field[row][col].type === 'empty') {
         field[row][col].neighborMines = countNeighbourMines(row, col, field);
       }
     }
@@ -170,25 +143,25 @@ function openNeighbours(row, col, field, visited = new Set()) {
   visited.add(key);
 
   // Перевіряємо всіх 8 сусідів
-  for (let directionalRow = -1; directionalRow <= 1; directionalRow++) {
-    for (let directionalCol = -1; directionalCol <= 1; directionalCol++) {
-      const neighbourRow = row + directionalRow;
-      const neighbourCol = col + directionalCol;
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      const newRow = row + dx;
+      const newCol = col + dy;
 
       // Перевіряємо межі поля
-      if (neighbourRow >= 0 && neighbourRow < rows && neighbourCol >= 0 && neighbourCol < cols) {
-        const cell = field[neighbourRow][neighbourCol];
+      if (newRow >= 0 && newRow < rows && newCol >= 0 && newCol < cols) {
+        const cell = field[newRow][newCol];
 
         // Не відкриваємо закриті прапорці та міни
-        if (cell.state === CELL_STATE.FLAGGED || cell.type === CELL_TYPE.MINE) continue;
+        if (cell.state === 'flagged' || cell.type === 'mine') continue;
 
         // Якщо клітинка ще закрита, відкриваємо її
-        if (cell.state === CELL_STATE.CLOSED) {
-          cell.state = CELL_STATE.OPENED;
+        if (cell.state === 'closed') {
+          cell.state = 'opened';
 
           // Якщо це порожня клітинка, рекурсивно відкриваємо її сусідів
           if (cell.neighborMines === 0) {
-            openNeighbours(neighbourRow, neighbourCol, field, visited);
+            openNeighbours(newRow, newCol, field, visited);
           }
         }
       }
@@ -200,29 +173,28 @@ function openNeighbours(row, col, field, visited = new Set()) {
  * Логіка відкриття клітинки
  * @param {number} row - Рядок клітинки
  * @param {number} col - Стовпець клітинки
- * @returns {void}
  */
 function openCell(row, col) {
   // Перевіряємо, чи гра ще не закінчилася
-  if (gameState.status !== GAME_STATUS.PLAYING) return;
+  if (gameState.status !== 'process') return;
 
-  const cell = getCell(row, col);
-  if (cell === null) return;
+  const cell = gameState.field[row][col];
 
   // Якщо клітинка вже відкрита або має прапорець, нічого не робимо
-  if (cell.state === CELL_STATE.OPENED || cell.state === CELL_STATE.FLAGGED) return;
+  if (cell.state === 'opened' || cell.state === 'flagged') return;
 
   // Якщо натиснули на міну
-  if (cell.type === CELL_TYPE.MINE) {
-    gameState.status = GAME_STATUS.LOST;
-    cell.state = CELL_STATE.OPENED;
+  if (cell.type === 'mine') {
+    gameState.status = 'lose';
+    gameState.hitMine = { row, col };
+    cell.state = 'opened';
     stopTimer();
     revealAllMines();
     return;
   }
 
   // Відкриваємо клітинку
-  cell.state = CELL_STATE.OPENED;
+  cell.state = 'opened';
 
   // Якщо клітинка порожня, рекурсивно відкриваємо сусідів
   if (cell.neighborMines === 0) {
@@ -235,29 +207,27 @@ function openCell(row, col) {
 
 /**
  * Перевіряє, чи виконана умова перемоги
- * Гра виграна, якщо всі безпечні клітинки відкриті
+ * Гра виграна, якщо всі небезпечні клітинки відкриті
  */
 function checkWinCondition() {
-  let notOpenedCount = 0;
-  let notOpenedMinesCount = 0;
+  let closedCount = 0;
+  let closedMinesCount = 0;
 
   for (let row = 0; row < gameState.field.length; row++) {
     for (let col = 0; col < gameState.field[row].length; col++) {
       const cell = gameState.field[row][col];
-
-      if (cell.state !== CELL_STATE.OPENED) {
-        notOpenedCount++;
-
-        if (cell.type === CELL_TYPE.MINE) {
-          notOpenedMinesCount++;
+      if (cell.state === 'closed') {
+        closedCount++;
+        if (cell.type === 'mine') {
+          closedMinesCount++;
         }
       }
     }
   }
 
-  // Гра виграна, якщо не відкриті тільки міни
-  if (notOpenedCount === notOpenedMinesCount && notOpenedMinesCount > 0) {
-    gameState.status = GAME_STATUS.WON;
+  // Гра виграна, якщо закриті тільки міни
+  if (closedCount === closedMinesCount && closedMinesCount > 0) {
+    gameState.status = 'win';
     stopTimer();
     revealAllMines();
   }
@@ -270,8 +240,8 @@ function revealAllMines() {
   for (let row = 0; row < gameState.field.length; row++) {
     for (let col = 0; col < gameState.field[row].length; col++) {
       const cell = gameState.field[row][col];
-      if (cell.type === CELL_TYPE.MINE && cell.state !== CELL_STATE.FLAGGED) {
-        cell.state = CELL_STATE.OPENED;
+      if (cell.type === 'mine' && cell.state !== 'flagged') {
+        cell.state = 'opened';
       }
     }
   }
@@ -285,24 +255,22 @@ function revealAllMines() {
  * Переключає прапорець на клітинці
  * @param {number} row - Рядок клітинки
  * @param {number} col - Стовпець клітинки
- * @returns {void}
  */
 function toggleFlag(row, col) {
   // Перевіряємо, чи гра ще не закінчилася
-  if (gameState.status !== GAME_STATUS.PLAYING) return;
+  if (gameState.status !== 'process') return;
 
-  const cell = getCell(row, col);
-  if (cell === null) return;
+  const cell = gameState.field[row][col];
 
   // Не можна ставити прапорець на відкриту клітинку
-  if (cell.state === CELL_STATE.OPENED) return;
+  if (cell.state === 'opened') return;
 
   // Переключаємо прапорець
-  if (cell.state === CELL_STATE.CLOSED) {
-    cell.state = CELL_STATE.FLAGGED;
+  if (cell.state === 'closed') {
+    cell.state = 'flagged';
     gameState.flagCount++;
-  } else if (cell.state === CELL_STATE.FLAGGED) {
-    cell.state = CELL_STATE.CLOSED;
+  } else if (cell.state === 'flagged') {
+    cell.state = 'closed';
     gameState.flagCount--;
   }
 }
@@ -315,6 +283,10 @@ function startTimer() {
 
   gameState.timerId = setInterval(() => {
     gameState.gameTime++;
+    // Если есть UI, обновляем отображение времени
+    if (typeof updateDisplays === 'function') {
+      try { updateDisplays(); } catch (e) { /* ignore */ }
+    }
   }, 1000);
 }
 
@@ -345,7 +317,7 @@ function resetTimer() {
  */
 function initializeGame() {
   // Скидаємо стан гри
-  gameState.status = GAME_STATUS.PLAYING;
+  gameState.status = 'process';
   gameState.flagCount = 0;
   resetTimer();
 
@@ -354,6 +326,9 @@ function initializeGame() {
 
   // Обраховуємо сусідних мін
   calculateAllNeighbourMines(gameState.field);
+
+  // Запускаємо таймер
+  startTimer();
 }
 
 /**
@@ -364,7 +339,6 @@ function initializeGame() {
  */
 function getCell(row, col) {
   if (
-    gameState.field.length === 0 ||
     row < 0 ||
     row >= gameState.field.length ||
     col < 0 ||
@@ -406,9 +380,6 @@ function formatTime(seconds) {
 // Якщо цей файл використовується як модуль, експортуємо функції
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    GAME_STATUS,
-    CELL_TYPE,
-    CELL_STATE,
     gameState,
     initializeGame,
     openCell,
@@ -416,8 +387,6 @@ if (typeof module !== 'undefined' && module.exports) {
     getCell,
     getGameStatus,
     formatTime,
-    startTimer,
-    stopTimer,
     generateField,
     countNeighbourMines,
     calculateAllNeighbourMines,
@@ -433,7 +402,7 @@ if (typeof module !== 'undefined' && module.exports) {
 console.log('=== Ініціалізація гри ===');
 initializeGame();
 console.log('Стан гри:', getGameStatus());
-console.log('Ігрове поле:', gameField);
+console.log('Ігрове поле:', gameState.field);
 
 console.log('\n=== Відкриття клітинки ===');
 openCell(0, 0);
@@ -444,3 +413,141 @@ toggleFlag(1, 1);
 console.log('Після встановлення прапорця (1, 1):', getCell(1, 1));
 console.log('Кількість прапорців:', gameState.flagCount);
 */
+
+// ============================================================================
+// DOM Integration: рендер поля, обробники подій, оновлення UI
+// ============================================================================
+
+// Безопасно вызываем только в браузере
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const fieldEl = document.getElementById('field');
+  const timerEl = document.getElementById('timer');
+  const flagsEl = document.getElementById('flags');
+  const newGameBtn = document.getElementById('newGame');
+
+  function renderField() {
+    if (!fieldEl) return;
+
+    // Обновляем колонку в соответствии с размерами поля
+    fieldEl.style.gridTemplateColumns = `repeat(${gameState.cols}, minmax(0, 1fr))`;
+    fieldEl.innerHTML = '';
+
+    for (let row = 0; row < gameState.rows; row++) {
+      for (let col = 0; col < gameState.cols; col++) {
+        const cell = gameState.field[row][col];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cell';
+        btn.dataset.row = String(row);
+        btn.dataset.col = String(col);
+
+        // ARIA
+        btn.setAttribute('aria-label', 'Closed cell');
+
+        if (cell.state === 'flagged') {
+          btn.classList.add('cell--flag');
+          btn.setAttribute('aria-label', 'Flagged cell');
+        }
+
+        if (cell.state === 'opened') {
+          btn.classList.add('cell--open');
+
+          if (cell.type === 'mine') {
+            // Помічена міна, яка вибухнула
+            if (gameState.hitMine && gameState.hitMine.row === row && gameState.hitMine.col === col) {
+              btn.classList.add('cell--mine-hit');
+              btn.setAttribute('aria-label', 'Mine hit');
+            } else {
+              btn.classList.add('cell--mine');
+              btn.setAttribute('aria-label', 'Mine');
+            }
+          } else if (cell.neighborMines > 0) {
+            const n = cell.neighborMines;
+            btn.classList.add(`n${n}`);
+            btn.textContent = String(n);
+            btn.setAttribute('aria-label', `Opened cell ${n}`);
+          } else {
+            btn.setAttribute('aria-label', 'Opened empty cell');
+          }
+        }
+
+        fieldEl.appendChild(btn);
+      }
+    }
+  }
+
+  function updateDisplays() {
+    if (timerEl) timerEl.textContent = formatTime(gameState.gameTime);
+    if (flagsEl) {
+      const remaining = Math.max(0, gameState.minesCount - gameState.flagCount);
+      flagsEl.textContent = String(remaining).padStart(3, '0');
+    }
+
+    if (newGameBtn) {
+      if (gameState.status === 'win') {
+        newGameBtn.textContent = 'WIN';
+      } else if (gameState.status === 'lose') {
+        newGameBtn.textContent = 'LOSE';
+      } else {
+        newGameBtn.textContent = 'NEW';
+      }
+    }
+  }
+
+  // Делегирование кликов
+  if (fieldEl) {
+    fieldEl.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('.cell');
+      if (!btn) return;
+      const row = Number(btn.dataset.row);
+      const col = Number(btn.dataset.col);
+
+      // Игровая логика
+      openCell(row, col);
+      renderField();
+      updateDisplays();
+
+      if (gameState.status !== 'process') {
+        setTimeout(() => {
+          if (gameState.status === 'win') alert('Поздравляем! Вы выиграли.');
+          else if (gameState.status === 'lose') alert('Упс! Вы подорвались.');
+        }, 50);
+      }
+    });
+
+    // Правый клик — установка/снятие флага
+    fieldEl.addEventListener('contextmenu', (ev) => {
+      const btn = ev.target.closest('.cell');
+      if (!btn) return;
+      ev.preventDefault();
+      const row = Number(btn.dataset.row);
+      const col = Number(btn.dataset.col);
+
+      toggleFlag(row, col);
+      renderField();
+      updateDisplays();
+    });
+  }
+
+  // Заблокировать стандартное контекстное меню в пределах поля
+  document.addEventListener('contextmenu', (ev) => {
+    if (ev.target.closest && ev.target.closest('#field')) ev.preventDefault();
+  });
+
+  if (newGameBtn) {
+    newGameBtn.addEventListener('click', () => {
+      gameState.hitMine = null;
+      initializeGame();
+      renderField();
+      updateDisplays();
+    });
+  }
+
+  // Инициализация при загрузке DOM
+  document.addEventListener('DOMContentLoaded', () => {
+    // Если поле ещё не сгенерировано логически — инициализируем
+    if (!gameState.field || gameState.field.length === 0) initializeGame();
+    renderField();
+    updateDisplays();
+  });
+}
